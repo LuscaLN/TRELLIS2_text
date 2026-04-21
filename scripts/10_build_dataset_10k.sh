@@ -143,4 +143,7 @@ print(f'  Shape latents encoded : {enc}')
 print(f'  Cond renders done     : {rnd}')
 print(f'  Ready for flow training: {both}')
 "
+echo ""
+echo "Next (sparse-structure / SS flow): encode SS latents —"
+echo "  bash scripts/12d_encode_ss_latent_10k.sh"
 echo "========================================"

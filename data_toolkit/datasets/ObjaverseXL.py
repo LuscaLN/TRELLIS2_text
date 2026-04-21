@@ -35,6 +35,7 @@ def download(metadata, *, download_root, root=None, source='sketchfab', rank=0, 
         annotations,
         download_dir=os.path.join(output_dir, 'raw'),
         save_repo_format='zip',
+        processes=min(32, os.cpu_count() or 1),
     )
 
     sha256_to_file_id = metadata.set_index('file_identifier')['sha256'].to_dict() \
