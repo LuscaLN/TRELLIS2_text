@@ -50,6 +50,7 @@ def get_seed(randomize_seed: bool, seed: int) -> int:
 def shapeimage_to_tex(
     mesh_file: str,
     image: Image.Image,
+    text_prompt: str,
     seed: int,
     resolution: str,
     texture_size: int,
@@ -63,9 +64,12 @@ def shapeimage_to_tex(
     mesh = trimesh.load(mesh_file)
     if isinstance(mesh, trimesh.Scene):
         mesh = mesh.to_mesh()
+    # Pass text prompt only if non-empty (maintains image-only compatibility)
+    text_arg = text_prompt.strip() if text_prompt else None
     output = pipeline.run(
         mesh,
         image,
+        text=text_arg,
         seed=seed,
         preprocess_image=False,
         tex_slat_sampler_params={
@@ -90,22 +94,24 @@ def shapeimage_to_tex(
 with gr.Blocks(delete_cache=(600, 600)) as demo:
     gr.Markdown("""
     ## Texturing a mesh with [TRELLIS.2](https://microsoft.github.io/TRELLIS.2)
-    * Upload a mesh and corresponding reference image (preferably with an alpha-masked foreground object) and click Generate to create a textured 3D asset.
+    * Upload a mesh and reference image (alpha-masked foreground preferred) plus an optional text prompt and click Generate to create a textured 3D asset.
+    * The text prompt helps fine-grain details (numbers, colours, materials).
     """)
     
     with gr.Row():
         with gr.Column(scale=1, min_width=360):
             mesh_file = gr.File(label="Upload Mesh", file_types=[".ply", ".obj", ".glb", ".gltf"], file_count="single")
             image_prompt = gr.Image(label="Image Prompt", format="png", image_mode="RGBA", type="pil", height=400)
-            
+            text_prompt = gr.Textbox(label="Optional Text Prompt", placeholder="e.g. red sports car with number 7 on the door", lines=2)
+
             resolution = gr.Radio(["512", "1024", "1536"], label="Resolution", value="1024")
             seed = gr.Slider(0, MAX_SEED, label="Seed", value=0, step=1)
             randomize_seed = gr.Checkbox(label="Randomize Seed", value=True)
             texture_size = gr.Slider(1024, 4096, label="Texture Size", value=2048, step=1024)
-            
+
             generate_btn = gr.Button("Generate")
-                
-            with gr.Accordion(label="Advanced Settings", open=False):                
+
+            with gr.Accordion(label="Advanced Settings", open=False):
                 with gr.Row():
                     tex_slat_guidance_strength = gr.Slider(1.0, 10.0, label="Guidance Strength", value=1.0, step=0.1)
                     tex_slat_guidance_rescale = gr.Slider(0.0, 1.0, label="Guidance Rescale", value=0.0, step=0.01)
@@ -134,7 +140,7 @@ with gr.Blocks(delete_cache=(600, 600)) as demo:
     ).then(
         shapeimage_to_tex,
         inputs=[
-            mesh_file, image_prompt, seed, resolution, texture_size,
+            mesh_file, image_prompt, text_prompt, seed, resolution, texture_size,
             tex_slat_guidance_strength, tex_slat_guidance_rescale, tex_slat_sampling_steps, tex_slat_rescale_t,
         ],
         outputs=[glb_output, download_btn],

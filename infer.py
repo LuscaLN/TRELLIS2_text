@@ -344,6 +344,10 @@ def parse_args():
         "--render_resolution", type=int, default=512,
         help="Resolution for the preview render (default: 512)."
     )
+    p.add_argument(
+        "--text", type=str, default=None,
+        help="Optional text prompt for text-conditioned inference (texturing mode)."
+    )
     return p.parse_args()
 
 

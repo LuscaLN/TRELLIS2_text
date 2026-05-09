@@ -132,6 +132,40 @@ class ImageConditionedMixin:
         return pack
 
 
+class TextImageConditionedMixin(ImageConditionedMixin):
+    """
+    Mixin that adds per-sample text captions on top of image conditioning.
+    The caption is read from the metadata DataFrame (column ``caption_field``).
+    At training time it is randomly replaced with empty string so that the
+    model sees image-only samples as well.
+
+    Args:
+        caption_field: Column name in metadata.csv that holds the caption.
+        p_empty_caption: Probability of forcing an empty caption (to increase
+                         frequency of image-only conditioning).
+    """
+    def __init__(self, roots, *, caption_field: str = 'caption_finetuned',
+                 p_empty_caption: float = 0.0, **kwargs):
+        self.caption_field = caption_field
+        self.p_empty_caption = p_empty_caption
+        super().__init__(roots, **kwargs)
+
+    def filter_metadata(self, metadata):
+        metadata, stats = super().filter_metadata(metadata)
+        metadata = metadata[metadata[self.caption_field].notna()]
+        stats['Has caption'] = len(metadata)
+        return metadata, stats
+
+    def get_instance(self, root, instance):
+        pack = super().get_instance(root, instance)
+        cap = self.metadata.loc[instance, self.caption_field]
+        if isinstance(cap, str) and np.random.rand() >= self.p_empty_caption:
+            pack['text'] = cap
+        else:
+            pack['text'] = ''
+        return pack
+
+
 class MultiImageConditionedMixin:
     def __init__(self, roots, *, image_size=518, max_image_cond_view = 4, **kwargs):
         self.image_size = image_size

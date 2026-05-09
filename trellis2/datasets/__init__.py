@@ -14,6 +14,7 @@ __attributes = {
     'ImageConditionedSLatShape': 'structured_latent_shape',
     'SLatPbr': 'structured_latent_svpbr',
     'ImageConditionedSLatPbr': 'structured_latent_svpbr',
+    'TextImageConditionedSLatPbr': 'structured_latent_svpbr',
 }
 
 __submodules = []
@@ -42,5 +43,5 @@ if __name__ == '__main__':
     from .sparse_structure_latent import SparseStructureLatent, ImageConditionedSparseStructureLatent
     from .structured_latent import SLat, ImageConditionedSLat
     from .structured_latent_shape import SLatShape, ImageConditionedSLatShape
-    from .structured_latent_svpbr import SLatPbr, ImageConditionedSLatPbr
+    from .structured_latent_svpbr import SLatPbr, ImageConditionedSLatPbr, TextImageConditionedSLatPbr
     

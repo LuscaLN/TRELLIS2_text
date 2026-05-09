@@ -15,6 +15,7 @@ from .flow_matching import FlowMatchingTrainer
 from .mixins.classifier_free_guidance import ClassifierFreeGuidanceMixin
 from .mixins.text_conditioned import TextConditionedMixin
 from .mixins.image_conditioned import ImageConditionedMixin, MultiImageConditionedMixin
+from .mixins.text_image_conditioned import TextImageConditionedMixin
 
 
 class SparseFlowMatchingTrainer(FlowMatchingTrainer):
@@ -361,5 +362,37 @@ class MultiImageConditionedSparseFlowMatchingCFGTrainer(MultiImageConditionedMix
         p_uncond (float): Probability of dropping conditions.
         image_cond_model (str): Image conditioning model.
         mask_ratio (float): Fraction of tokens to mask during training.
+    """
+    pass
+
+
+class TextImageConditionedSparseFlowMatchingCFGTrainer(
+    TextImageConditionedMixin, SparseFlowMatchingCFGTrainer
+):
+    """
+    Trainer for sparse image + text conditioned diffusion model with flow
+    matching objective and classifier-free guidance.
+
+    This trainer combines DINOv3 image features with T5 text features,
+    optional GatedLoRA on the denoiser cross-attention, and a 4-state
+    CFG drop policy.
+
+    Args:
+        image_cond_model (dict): config for the image feature extractor.
+            Example: {"name": "DinoV3FeatureExtractor",
+                      "args": {"model_name": "facebook/dinov3-vitl16-pretrain-lvd1689m",
+                               "image_size": 512}}
+        text_cond_model (dict): config for the T5 text encoder.
+            Example: {"model_name": "google/flan-t5-base", "max_length": 64,
+                      "dtype": "bfloat16", "lora": {"r": 8, "alpha": 16,
+                      "target_modules": ["q","k","v","o"]}}
+        text_projector (dict): config for the TextProjector.
+            Example: {"in_dim": 768, "out_dim": 1024, "hidden_dim": 1024,
+                      "init_gate": 0.0}
+        p_drop_text (float): per-sample probability of dropping text during training.
+        flow_lora (dict or None): config for GatedLoRA in the flow model cross-attn.
+            Example: {"enabled": true, "r": 8, "alpha": 8.0, "targets": ["to_kv"]}
+        p_uncond (float): probability for the 4-state CFG drop (image/text).
+        mask_ratio (float): fraction of tokens to mask during training.
     """
     pass

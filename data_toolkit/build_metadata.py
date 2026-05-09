@@ -116,7 +116,10 @@ if __name__ == '__main__':
     
     # merge aesthetic scores
     aesthetic_score_metadata = update_metadata(os.path.join(opt.root, 'aesthetic_scores'), opt)
-    
+
+    # merge caption finetuned (text re-annotation)
+    caption_finetuned_metadata = update_metadata(os.path.join(opt.root, 'caption_finetuned'), opt)
+
     # merge render conditions
     render_cond_metadata = update_metadata(os.path.join(opt.render_cond_root, 'renders_cond'), opt)
 
@@ -181,6 +184,8 @@ if __name__ == '__main__':
             f.write(f'  - Number of assets with thumbnails: {thumbnail_metadata["thumbnailed"].sum()}\n')
         if aesthetic_score_metadata is not None:
             f.write(f'  - Number of assets with aesthetic scores: {aesthetic_score_metadata["aesthetic_score"].count()}\n')
+        if caption_finetuned_metadata is not None:
+            f.write(f'  - Number of assets with fine-tuned captions: {caption_finetuned_metadata["caption_finetuned"].count()}\n')
         if render_cond_metadata is not None:
             f.write(f'  - Number of assets with render conditions: {render_cond_metadata["cond_rendered"].count()}\n')
         if mesh_dumped_metadata is not None:

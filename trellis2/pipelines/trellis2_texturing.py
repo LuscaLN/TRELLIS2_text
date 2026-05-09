@@ -8,6 +8,8 @@ from .base import Pipeline
 from . import samplers, rembg
 from ..modules.sparse import SparseTensor
 from ..modules import image_feature_extractor
+from ..modules.text_feature_extractor import T5FeatureExtractor
+from ..modules.conditioning_fusion import TextProjector, fuse_image_text_context
 import o_voxel
 import cumesh
 import nvdiffrast.torch as dr
@@ -46,6 +48,8 @@ class Trellis2TexturingPipeline(Pipeline):
         image_cond_model: Callable = None,
         rembg_model: Callable = None,
         low_vram: bool = True,
+        text_cond_model: Callable = None,
+        text_projector: nn.Module = None,
     ):
         if models is None:
             return
@@ -57,6 +61,8 @@ class Trellis2TexturingPipeline(Pipeline):
         self.image_cond_model = image_cond_model
         self.rembg_model = rembg_model
         self.low_vram = low_vram
+        self.text_cond_model = text_cond_model
+        self.text_projector = text_projector
         self.pbr_attr_layout = {
             'base_color': slice(0, 3),
             'metallic': slice(3, 4),
@@ -64,6 +70,8 @@ class Trellis2TexturingPipeline(Pipeline):
             'alpha': slice(5, 6),
         }
         self._device = 'cpu'
+        self._text_null_emb: Optional[torch.Tensor] = None
+        self._text_null_mask: Optional[torch.Tensor] = None
 
     @classmethod
     def from_pretrained(cls, path: str, config_file: str = "pipeline.json") -> "Trellis2TexturingPipeline":
@@ -84,6 +92,12 @@ class Trellis2TexturingPipeline(Pipeline):
 
         pipeline.image_cond_model = getattr(image_feature_extractor, args['image_cond_model']['name'])(**args['image_cond_model']['args'])
         pipeline.rembg_model = getattr(rembg, args['rembg_model']['name'])(**args['rembg_model']['args'])
+
+        # Optional text conditioning (backward-compat: may be absent in old checkpoints)
+        if 'text_cond_model' in args:
+            pipeline.text_cond_model = T5FeatureExtractor(**args['text_cond_model']['args'])
+            if 'text_projector' in args:
+                pipeline.text_projector = TextProjector(**args['text_projector']['args'])
 
         pipeline.low_vram = args.get('low_vram', True)
         pipeline.pbr_attr_layout = {
@@ -156,22 +170,49 @@ class Trellis2TexturingPipeline(Pipeline):
         output = Image.fromarray((output * 255).astype(np.uint8))
         return output
         
-    def get_cond(self, image: Union[torch.Tensor, list[Image.Image]], resolution: int, include_neg_cond: bool = True) -> dict:
+    def _build_text_null(self, device):
+        if self._text_null_emb is None and self.text_cond_model is not None:
+            t_emb, t_mask = self.text_cond_model([''])
+            self._text_null_emb = t_emb.to(device)
+            self._text_null_mask = t_mask.to(device)
+
+    def get_cond(self, image: Union[torch.Tensor, list[Image.Image]], resolution: int, include_neg_cond: bool = True, text: Optional[str] = None) -> dict:
         """
         Get the conditioning information for the model.
 
         Args:
             image (Union[torch.Tensor, list[Image.Image]]): The image prompts.
+            resolution (int): resolution for DINOv3.
+            include_neg_cond (bool): whether to compute a negative condition.
+            text (Optional[str]): Optional text prompt to guide texturing.
 
         Returns:
-            dict: The conditioning information
+            dict: The conditioning information (cond, optionally neg_cond).
         """
+        # ---- image encoder ----
         self.image_cond_model.image_size = resolution
         if self.low_vram:
             self.image_cond_model.to(self.device)
-        cond = self.image_cond_model(image)
+        img_tokens = self.image_cond_model(image)
         if self.low_vram:
             self.image_cond_model.cpu()
+
+        # ---- optional text branch ----
+        if self.text_cond_model is not None and text is not None and text.strip():
+            if self.low_vram:
+                self.text_cond_model.to(self.device)
+                self.text_projector.to(self.device)
+
+            txt_tokens, txt_mask = self.text_cond_model([text])
+            txt_tokens = self.text_projector(txt_tokens)
+            cond = fuse_image_text_context(img_tokens, txt_tokens, txt_mask)
+
+            if self.low_vram:
+                self.text_cond_model.cpu()
+                self.text_projector.cpu()
+        else:
+            cond = img_tokens
+
         if not include_neg_cond:
             return {'cond': cond}
         neg_cond = torch.zeros_like(cond)
@@ -381,22 +422,28 @@ class Trellis2TexturingPipeline(Pipeline):
         preprocess_image: bool = True,
         resolution: int = 1024,
         texture_size: int = 2048,
+        text: Optional[str] = None,
     ) -> trimesh.Trimesh:
         """
-        Run the pipeline.
+        Run the texturing pipeline optionally guided by both image and text.
 
         Args:
             mesh (trimesh.Trimesh): The mesh to texture.
-            image (Image.Image): The image prompt.
+            image (Image.Image): The reference image.
             seed (int): The random seed.
             tex_slat_sampler_params (dict): Additional parameters for the texture latent sampler.
             preprocess_image (bool): Whether to preprocess the image.
+            resolution (int): Voxel grid resolution (512 or 1024).
+            texture_size (int): Size of the final texture map.
+            text (Optional[str]): Optional text prompt for fine-grained guidance
+                (numbers, symbols, material descriptions, etc.).
         """
         if preprocess_image:
             image = self.preprocess_image(image)
         mesh = self.preprocess_mesh(mesh)
         torch.manual_seed(seed)
-        cond = self.get_cond([image], 512) if resolution == 512 else self.get_cond([image], 1024)
+        cond = self.get_cond([image], 512, text=text) if resolution == 512 \
+               else self.get_cond([image], 1024, text=text)
         shape_slat = self.encode_shape_slat(mesh, resolution)
         tex_model = self.models['tex_slat_flow_model_512'] if resolution == 512 else self.models['tex_slat_flow_model_1024']
         tex_slat = self.sample_tex_slat(

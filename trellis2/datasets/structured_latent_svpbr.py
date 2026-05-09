@@ -6,7 +6,7 @@ import numpy as np
 import torch
 import cv2
 from .. import models
-from .components import StandardDatasetBase, ImageConditionedMixin
+from .components import StandardDatasetBase, ImageConditionedMixin, TextImageConditionedMixin
 from ..modules.sparse import SparseTensor, sparse_cat
 from ..representations import MeshWithVoxel
 from ..renderers import PbrMeshRenderer, EnvMap
@@ -286,5 +286,14 @@ class SLatPbr(SLatPbrVisMixin, StandardDatasetBase):
 class ImageConditionedSLatPbr(ImageConditionedMixin, SLatPbr):
     """
     Image conditioned structured latent dataset
+    """
+    pass
+
+
+class TextImageConditionedSLatPbr(TextImageConditionedMixin, SLatPbr):
+    """
+    Image + text conditioned structured latent dataset for PBR texturing.
+    Each sample provides x_0 (PBR latent), concat_cond (shape latent),
+    cond (conditioning image), and text (caption string).
     """
     pass
